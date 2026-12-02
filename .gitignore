@@ -1,3 +1,9 @@
 .esphome/
 secrets.yaml
 __pycache__/
+*-backups/
+*.kicad_prl
+fp-info-cache
+*.lck
+hardware/**/drc.rpt
+hardware/**/gerbers/

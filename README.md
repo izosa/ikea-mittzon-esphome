@@ -11,6 +11,7 @@ You get:
 - step up / step down / stop
 - a **sitting / standing** sensor, and optional "standing today" / "sitting today" time counters
 - an example [Bubble Card](https://github.com/Clooos/Bubble-Card) pop-up
+- an optional [carrier PCB](hardware/) for the AtomS3 Lite (JLCPCB-ready files, about $25–35 for 2 assembled boards)
 
 ![wiring](docs/wiring.png)
 
@@ -34,6 +35,9 @@ Some MITTZON batches are reported to use another controller. **Measure before yo
 - BSS138 4-channel level shifter (the box uses 5 V logic, ESP32 pins are 3.3 V only).
 - RJ12 **6P6C** plug and a 6-wire cable (a CAT5 cable crimped to RJ12 works: [rj12-crimp.png](docs/rj12-crimp.png)), or a ready RJ12 cable / breakout.
 - Dupont wires, heat-shrink, a small case.
+
+Instead of the shifter module and Dupont wires you can order the [carrier board](hardware/):
+the AtomS3 plugs on top, the cable goes into a screw terminal.
 - A multimeter.
 
 ## Port F pinout
