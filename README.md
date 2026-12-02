@@ -11,7 +11,7 @@ You get:
 - step up / step down / stop
 - a **sitting / standing** sensor, and optional "standing today" / "sitting today" time counters
 - an example [Bubble Card](https://github.com/Clooos/Bubble-Card) pop-up
-- an optional [carrier PCB](hardware/) for the AtomS3 Lite (JLCPCB-ready files, about $25–35 for 2 assembled boards)
+- an optional [carrier PCB](hardware/) for the AtomS3 Lite (JLCPCB-ready files, about $25–35 for 2 assembled boards) and a [3D-printed case](hardware/enclosure/)
 
 ![wiring](docs/wiring.png)
 

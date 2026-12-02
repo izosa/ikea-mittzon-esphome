@@ -52,6 +52,8 @@ You solder yourself (through-hole):
 
 Two M2 holes at the top corners for mounting under the desk.
 
+A matching 3D-printed case (base + snap lid) is in [enclosure/](enclosure/); it can be ordered at JLC3DP together with the boards.
+
 ## Ordering at JLCPCB
 
 Files are in [mittzon-atoms3-carrier/](mittzon-atoms3-carrier/):
