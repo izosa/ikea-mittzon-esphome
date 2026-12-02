@@ -1,0 +1,306 @@
+# IKEA MITTZON sit/stand desk -> ESPHome -> Home Assistant
+# https://github.com/izosa/ikea-mittzon-esphome
+#
+# Talks to the Jiecang control box (IKEA 205.279.11, label "JCB36NE2A4-230")
+# through its free 6-pin "F" port (RJ12 6P6C), 5 V UART at 9600 baud.
+# A bidirectional level shifter (BSS138) is REQUIRED: the box uses 5 V logic.
+#
+# F port (pin 1 on the left, contacts facing you, clip at the back):
+#   1  3.3 V        not used
+#   2  GND          shifter GND (both sides) -> ESP GND
+#   3  box TX       HV1 -> LV1 -> rx_pin  (height reports)
+#   4  5 V          shifter HV (and ESP 5V pin when powered from the box, no USB then)
+#   5  box RX       HV2 <- LV2 <- tx_pin  (commands)
+#   6  not used
+#
+# Uses the jiecang_desk_controller component by Rocka84:
+#   https://github.com/Rocka84/esphome_components
+#
+# Needs secrets: wifi_ssid, wifi_password, api_key, ap_password.
+
+substitutions:
+  device_name: "desk"
+  device_friendly_name: "Desk"
+  # M5Stack AtomS3 Lite (tested). For an ESP32-C3 Super Mini use
+  # board: esp32-c3-devkitm-1, rx_pin: GPIO4, tx_pin: GPIO5.
+  board: esp32-s3-devkitc-1
+  rx_pin: GPIO5
+  tx_pin: GPIO6
+  # Fallback travel range (cm) until the box reports its limits.
+  min_cm: "62.0"
+  max_cm: "126.0"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${device_friendly_name}
+  on_boot:
+    # Reads min/max height and the stored M1-M4 positions from the box.
+    # The 15 s delay lets the box (powered at the same time) start up first.
+    priority: 0
+    then:
+      - delay: 15s
+      - script.execute: desk_refresh
+
+globals:
+  - id: desk_start_h
+    type: float
+    initial_value: '0'
+
+script:
+  # The box ignores the first command after it has been idle for a while
+  # (the handset also needs a wake click). Wake it with a harmless query,
+  # then send the move; the move is repeated once in case it was still asleep.
+  - id: desk_goto
+    mode: restart
+    parameters:
+      h: float
+    then:
+      - lambda: "id(my_desk).request_settings();"
+      - delay: 300ms
+      - lambda: |-
+          id(desk_start_h) = id(desk_height).state;
+          id(my_desk).goto_height(h);
+      # Resend only if the desk did not start moving (a second command while
+      # moving makes the box stop).
+      - delay: 1200ms
+      - lambda: |-
+          if (std::fabs(id(desk_height).state - id(desk_start_h)) < 0.3f) id(my_desk).goto_height(h);
+  - id: desk_preset
+    mode: restart
+    parameters:
+      n: int
+    then:
+      - lambda: "id(my_desk).request_settings();"
+      - delay: 300ms
+      - lambda: |-
+          id(desk_start_h) = id(desk_height).state;
+          id(my_desk).goto_position(n);
+      # Resend only if the desk did not start moving (a second command while
+      # moving makes the box stop).
+      - delay: 1200ms
+      - lambda: |-
+          if (std::fabs(id(desk_height).state - id(desk_start_h)) < 0.3f) id(my_desk).goto_position(n);
+  - id: desk_step
+    mode: restart
+    parameters:
+      up: bool
+    then:
+      - lambda: "id(my_desk).request_settings();"
+      - delay: 300ms
+      - lambda: "if (up) id(my_desk).step_up(); else id(my_desk).step_down();"
+  - id: desk_refresh
+    then:
+      - lambda: "id(my_desk).request_physical_limits();"
+      - delay: 0.1s
+      - lambda: "id(my_desk).request_limits();"
+      - delay: 0.1s
+      - lambda: "id(my_desk).request_settings();"
+
+esp32:
+  board: ${board}
+  framework:
+    type: arduino
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/Rocka84/esphome_components/
+    components: [jiecang_desk_controller]
+
+logger:
+  # Logs over USB, so the UART pins stay free for the control box.
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Config ${device_friendly_name}"
+    password: !secret ap_password
+
+captive_portal:
+
+uart:
+  id: uart_desk
+  rx_pin: ${rx_pin}
+  tx_pin: ${tx_pin}
+  baud_rate: 9600
+
+jiecang_desk_controller:
+  id: my_desk
+  sensors:
+    height:
+      id: desk_height
+      name: "Height"
+    height_min:
+      id: desk_min
+      name: "Height Min"
+      entity_category: diagnostic
+    height_max:
+      id: desk_max
+      name: "Height Max"
+      entity_category: diagnostic
+    height_pct:
+      name: "Height Percent"
+      entity_category: diagnostic
+      disabled_by_default: true
+    # Memory positions on the box: M1 = sitting, M2 = standing (rename freely).
+    position1:
+      id: desk_sit
+      name: "Sit Height"
+    position2:
+      id: desk_stand
+      name: "Stand Height"
+    position3:
+      name: "Position 3 Height"
+    position4:
+      name: "Position 4 Height"
+  buttons:
+    move_up:
+      name: "Move Up"
+    move_down:
+      name: "Move Down"
+    stop:
+      name: "Stop"
+
+# Target height in cm. Own template number because the component's number
+# reports a fixed 0-100 range to HA.
+number:
+  - platform: template
+    name: "Height"
+    id: desk_target
+    icon: mdi:arrow-expand-vertical
+    unit_of_measurement: cm
+    device_class: distance
+    min_value: ${min_cm}
+    max_value: ${max_cm}
+    step: 0.1
+    mode: box
+    update_interval: 1s
+    lambda: "return id(desk_height).state;"
+    set_action:
+      - script.execute:
+          id: desk_goto
+          h: !lambda "return x;"
+
+# Slider like a blind: 0 % = lowest limit of the box, 100 % = highest.
+cover:
+  - platform: template
+    name: None
+    id: desk_cover
+    has_position: true
+    lambda: |-
+      float h = id(desk_height).state;
+      if (std::isnan(h)) return {};
+      float lo = id(desk_min).state, hi = id(desk_max).state;
+      if (std::isnan(lo) || std::isnan(hi) || hi - lo < 10) { lo = ${min_cm}f; hi = ${max_cm}f; }
+      float p = (h - lo) / (hi - lo);
+      return clamp(p, 0.0f, 1.0f);
+    open_action:
+      - script.execute:
+          id: desk_goto
+          h: !lambda "float hi = id(desk_max).state; return std::isnan(hi) || hi < 70 ? ${max_cm}f : hi;"
+    close_action:
+      - script.execute:
+          id: desk_goto
+          h: !lambda "float lo = id(desk_min).state; return std::isnan(lo) || lo < 50 ? ${min_cm}f : lo;"
+    stop_action:
+      - lambda: "id(my_desk).stop();"
+    position_action:
+      - script.execute:
+          id: desk_goto
+          h: !lambda |-
+            float lo = id(desk_min).state, hi = id(desk_max).state;
+            if (std::isnan(lo) || std::isnan(hi) || hi - lo < 10) { lo = ${min_cm}f; hi = ${max_cm}f; }
+            return lo + pos * (hi - lo);
+
+# Sitting / standing: standing when the height is above the middle between
+# the Sit and Stand memory positions (fallback 91 cm).
+text_sensor:
+  - platform: template
+    name: "Posture"
+    id: desk_posture
+    icon: mdi:human-handsup
+    update_interval: 5s
+    lambda: |-
+      float h = id(desk_height).state;
+      if (std::isnan(h)) return {};
+      float sit = id(desk_sit).state, stand = id(desk_stand).state;
+      float th = (std::isnan(sit) || std::isnan(stand) || stand - sit < 10) ? 91.0f : (sit + stand) / 2.0f;
+      return {h >= th ? "standing" : "sitting"};
+
+button:
+  # Presets and steps go through the wake scripts above.
+  - platform: template
+    name: "Sit"
+    icon: mdi:chair-rolling
+    on_press:
+      - script.execute: {id: desk_preset, n: 1}
+  - platform: template
+    name: "Stand"
+    icon: mdi:human-handsup
+    on_press:
+      - script.execute: {id: desk_preset, n: 2}
+  - platform: template
+    name: "Position 3"
+    on_press:
+      - script.execute: {id: desk_preset, n: 3}
+  - platform: template
+    name: "Position 4"
+    on_press:
+      - script.execute: {id: desk_preset, n: 4}
+  - platform: template
+    name: "Step Up"
+    icon: mdi:chevron-up
+    on_press:
+      - script.execute: {id: desk_step, up: true}
+  - platform: template
+    name: "Step Down"
+    icon: mdi:chevron-down
+    on_press:
+      - script.execute: {id: desk_step, up: false}
+  # Save the CURRENT height into the box memory (also used by the handset).
+  - platform: template
+    name: "Save Sit"
+    entity_category: config
+    on_press:
+      - lambda: "id(my_desk).save_position(1);"
+      - delay: 1s
+      - script.execute: desk_refresh
+  - platform: template
+    name: "Save Stand"
+    entity_category: config
+    on_press:
+      - lambda: "id(my_desk).save_position(2);"
+      - delay: 1s
+      - script.execute: desk_refresh
+  - platform: template
+    name: "Save Position 3"
+    entity_category: config
+    on_press:
+      - lambda: "id(my_desk).save_position(3);"
+      - delay: 1s
+      - script.execute: desk_refresh
+  - platform: template
+    name: "Save Position 4"
+    entity_category: config
+    on_press:
+      - lambda: "id(my_desk).save_position(4);"
+      - delay: 1s
+      - script.execute: desk_refresh
+  # Read-only query (does not move the desk): height, limits, positions 1-4.
+  - platform: template
+    name: "Refresh"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: desk_refresh
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic

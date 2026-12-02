@@ -1,0 +1,21 @@
+# Time spent standing / sitting today, from the Posture sensor.
+# Add to configuration.yaml (under sensor:), or create the same two sensors
+# in the UI: Settings > Devices & services > Helpers > History stats.
+
+sensor:
+  - platform: history_stats
+    name: Desk standing today
+    unique_id: desk_standing_today
+    entity_id: sensor.desk_posture
+    state: standing
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: Desk sitting today
+    unique_id: desk_sitting_today
+    entity_id: sensor.desk_posture
+    state: sitting
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"

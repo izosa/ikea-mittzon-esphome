@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" width="1100" height="720" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1100" height="720" fill="#fff"/>
+<text x="30" y="40" font-size="24" font-weight="700" fill="#111">RJ12 6P6C plug from a CAT5 / FTP cable</text>
+<text x="30" y="64" font-size="13" fill="#555">Any 6-wire cable works. Six of the eight CAT5 wires are used; cut off the brown pair, the foil and the drain wire.</text>
+<text x="30" y="108" font-size="15" fill="#333">Gold contacts facing you, clip at the back, cable down: pin 1 is on the left.</text>
+<rect x="60" y="150" width="460" height="260" rx="10" fill="#eef3f7" stroke="#333" stroke-width="3"/>
+<text x="117" y="142" font-size="18" font-weight="700" text-anchor="middle">1</text>
+<rect x="100" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="105" y="215" width="24" height="280" fill="#fff" stroke="#999"/><rect x="113" y="215" width="8" height="280" fill="#f28c00"/>
+<text x="187" y="142" font-size="18" font-weight="700" text-anchor="middle">2</text>
+<rect x="170" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="175" y="215" width="24" height="280" fill="#f28c00"/>
+<text x="257" y="142" font-size="18" font-weight="700" text-anchor="middle">3</text>
+<rect x="240" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="245" y="215" width="24" height="280" fill="#fff" stroke="#999"/><rect x="253" y="215" width="8" height="280" fill="#2a9d3f"/>
+<text x="327" y="142" font-size="18" font-weight="700" text-anchor="middle">4</text>
+<rect x="310" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="315" y="215" width="24" height="280" fill="#1d4fd6"/>
+<text x="397" y="142" font-size="18" font-weight="700" text-anchor="middle">5</text>
+<rect x="380" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="385" y="215" width="24" height="280" fill="#fff" stroke="#999"/><rect x="393" y="215" width="8" height="280" fill="#1d4fd6"/>
+<text x="467" y="142" font-size="18" font-weight="700" text-anchor="middle">6</text>
+<rect x="450" y="160" width="34" height="50" fill="#d9b44a" stroke="#7a5f10"/>
+<rect x="455" y="215" width="24" height="280" fill="#2a9d3f"/>
+<rect x="90" y="495" width="400" height="60" rx="8" fill="#444"/><text x="290" y="532" font-size="14" fill="#fff" text-anchor="middle">heat-shrink (strain relief)</text>
+<rect x="580" y="150" width="490" height="300" rx="10" fill="#f6f6f8" stroke="#333" stroke-width="2"/><text x="600" y="180" font-size="15" font-weight="700">pin · wire · function on port F</text>
+<text x="600" y="220" font-size="15">1</text>
+<path d="M625,215 L690,215" stroke="#f28c00" stroke-width="12" fill="none"/><rect x="637" y="209.0" width="10" height="12" fill="#fff"/><rect x="661" y="209.0" width="10" height="12" fill="#fff"/><path d="M625,209.0 L690,209.0 M625,221.0 L690,221.0" stroke="#777" stroke-width="1"/>
+<text x="705" y="220" font-size="15">white-orange</text><text x="850" y="220" font-size="15" font-weight="700">+3.3 V (unused)</text>
+<text x="600" y="260" font-size="15">2</text>
+<path d="M625,255 L690,255" stroke="#f28c00" stroke-width="12" fill="none"/>
+<text x="705" y="260" font-size="15">orange</text><text x="850" y="260" font-size="15" font-weight="700">GND</text>
+<text x="600" y="300" font-size="15">3</text>
+<path d="M625,295 L690,295" stroke="#2a9d3f" stroke-width="12" fill="none"/><rect x="637" y="289.0" width="10" height="12" fill="#fff"/><rect x="661" y="289.0" width="10" height="12" fill="#fff"/><path d="M625,289.0 L690,289.0 M625,301.0 L690,301.0" stroke="#777" stroke-width="1"/>
+<text x="705" y="300" font-size="15">white-green</text><text x="850" y="300" font-size="15" font-weight="700">box TX</text>
+<text x="600" y="340" font-size="15">4</text>
+<path d="M625,335 L690,335" stroke="#1d4fd6" stroke-width="12" fill="none"/>
+<text x="705" y="340" font-size="15">blue</text><text x="850" y="340" font-size="15" font-weight="700">+5 V</text>
+<text x="600" y="380" font-size="15">5</text>
+<path d="M625,375 L690,375" stroke="#1d4fd6" stroke-width="12" fill="none"/><rect x="637" y="369.0" width="10" height="12" fill="#fff"/><rect x="661" y="369.0" width="10" height="12" fill="#fff"/><path d="M625,369.0 L690,369.0 M625,381.0 L690,381.0" stroke="#777" stroke-width="1"/>
+<text x="705" y="380" font-size="15">white-blue</text><text x="850" y="380" font-size="15" font-weight="700">box RX</text>
+<text x="600" y="420" font-size="15">6</text>
+<path d="M625,415 L690,415" stroke="#2a9d3f" stroke-width="12" fill="none"/>
+<text x="705" y="420" font-size="15">green</text><text x="850" y="420" font-size="15" font-weight="700">not connected</text>
+<g transform="translate(30,590)"><rect width="1040" height="110" rx="10" fill="#fff4f0" stroke="#d62828" stroke-width="2"/><text x="20" y="32" font-size="14" fill="#222">1. Use a 6P6C plug (6 contacts). A 6P4C / RJ11 plug leaves out pins 1 and 6.</text><text x="20" y="58" font-size="14" fill="#222">2. Continuity-test every wire end to end, and check that no two wires short (mind the foil and drain).</text><text x="20" y="84" font-size="14" fill="#222">3. Plugged into the box, measure each pin against pin 2 before connecting any electronics.</text></g>
+</svg>

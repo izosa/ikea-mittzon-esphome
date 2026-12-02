@@ -1,0 +1,175 @@
+# Bubble Card pop-up for the desk (Lovelace, sections view).
+# Needs: Bubble Card and Mushroom (custom cards).
+# Entity IDs assume the ESPHome device name "desk" (substitution device_name).
+# If yours differ, search and replace "desk_" / "cover.desk".
+#
+# Open it from any card with: tap_action: {action: navigate, navigation_path: "#desk"}
+
+type: grid
+cards:
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: "#desk"
+    name: Desk
+    icon: mdi:desk
+    entity: cover.desk
+    sub_button:
+      - entity: sensor.desk_height
+        show_state: true
+        show_icon: true
+        show_name: false
+        show_background: false
+    cards:
+      # Slider: 0 % = lowest limit of the box, 100 % = highest.
+      - type: tile
+        entity: cover.desk
+        name: Desk
+        icon: mdi:desk
+        color: deep-purple
+        state_content: [current_position]
+        features: [{type: cover-position}]
+        features_position: bottom
+        grid_options: {columns: full}
+
+      # Memory presets, highlighted when the desk is within 1 cm of them.
+      - type: custom:mushroom-template-card
+        entity: button.desk_sit
+        icon: mdi:chair-rolling
+        primary: Sit
+        secondary: "{{ states('sensor.desk_sit_height')|float(0)|round(1) }} cm"
+        color: >-
+          {{ 'green' if (states('sensor.desk_height')|float(0)
+             - states('sensor.desk_sit_height')|float(0))|abs < 1 else 'disabled' }}
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_sit}}
+        grid_options: {columns: 4, rows: 2}
+      - type: custom:mushroom-template-card
+        entity: button.desk_stand
+        icon: mdi:human-handsup
+        primary: Stand
+        secondary: "{{ states('sensor.desk_stand_height')|float(0)|round(1) }} cm"
+        color: >-
+          {{ 'orange' if (states('sensor.desk_height')|float(0)
+             - states('sensor.desk_stand_height')|float(0))|abs < 1 else 'disabled' }}
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_stand}}
+        grid_options: {columns: 4, rows: 2}
+      - type: custom:mushroom-template-card
+        entity: button.desk_position_3
+        icon: mdi:numeric-3-circle
+        primary: Position 3
+        secondary: "{{ states('sensor.desk_position_3_height')|float(0)|round(1) }} cm"
+        color: >-
+          {{ 'light-blue' if (states('sensor.desk_height')|float(0)
+             - states('sensor.desk_position_3_height')|float(0))|abs < 1 else 'disabled' }}
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_position_3}}
+        grid_options: {columns: 4, rows: 2}
+
+      # Small steps and stop.
+      - type: custom:mushroom-template-card
+        entity: button.desk_step_up
+        icon: mdi:chevron-up
+        primary: Up
+        color: blue-grey
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_step_up}}
+        grid_options: {columns: 4, rows: 2}
+      - type: custom:mushroom-template-card
+        entity: button.desk_stop
+        icon: mdi:stop
+        primary: Stop
+        color: blue-grey
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_stop}}
+        grid_options: {columns: 4, rows: 2}
+      - type: custom:mushroom-template-card
+        entity: button.desk_step_down
+        icon: mdi:chevron-down
+        primary: Down
+        color: blue-grey
+        vertical: true
+        tap_action: {action: perform-action, perform_action: button.press, target: {entity_id: button.desk_step_down}}
+        grid_options: {columns: 4, rows: 2}
+
+      # Today (needs the history_stats sensors from history-stats.yaml).
+      - type: heading
+        heading: Today
+        heading_style: subtitle
+        icon: mdi:calendar-today
+      - type: tile
+        entity: sensor.desk_posture
+        name: Now
+        vertical: true
+        grid_options: {columns: 4}
+      - type: tile
+        entity: sensor.desk_standing_today
+        name: Standing
+        icon: mdi:human-handsup
+        color: orange
+        vertical: true
+        grid_options: {columns: 4}
+      - type: tile
+        entity: sensor.desk_sitting_today
+        name: Sitting
+        icon: mdi:chair-rolling
+        color: green
+        vertical: true
+        grid_options: {columns: 4}
+
+      # Save the CURRENT height into the box memory (also used by the handset).
+      - type: heading
+        heading: Save current height as
+        heading_style: subtitle
+        icon: mdi:content-save
+      - type: tile
+        entity: button.desk_save_sit
+        name: Sit
+        icon: mdi:content-save
+        color: amber
+        vertical: true
+        hide_state: true
+        tap_action: &save_sit
+          action: perform-action
+          perform_action: button.press
+          target: {entity_id: button.desk_save_sit}
+          confirmation: {text: "Save the current height as Sit (M1)?"}
+        icon_tap_action: *save_sit
+        grid_options: {columns: 4, rows: 2}
+      - type: tile
+        entity: button.desk_save_stand
+        name: Stand
+        icon: mdi:content-save
+        color: amber
+        vertical: true
+        hide_state: true
+        tap_action: &save_stand
+          action: perform-action
+          perform_action: button.press
+          target: {entity_id: button.desk_save_stand}
+          confirmation: {text: "Save the current height as Stand (M2)?"}
+        icon_tap_action: *save_stand
+        grid_options: {columns: 4, rows: 2}
+      - type: tile
+        entity: button.desk_save_position_3
+        name: Position 3
+        icon: mdi:content-save
+        color: amber
+        vertical: true
+        hide_state: true
+        tap_action: &save_3
+          action: perform-action
+          perform_action: button.press
+          target: {entity_id: button.desk_save_position_3}
+          confirmation: {text: "Save the current height as Position 3 (M3)?"}
+        icon_tap_action: *save_3
+        grid_options: {columns: 4, rows: 2}
+
+      # Exact height in cm.
+      - type: tile
+        entity: number.desk_height
+        name: Exact height
+        icon: mdi:arrow-expand-vertical
+        features: [{type: numeric-input, style: buttons}]
+        features_position: inline
+        grid_options: {columns: full}

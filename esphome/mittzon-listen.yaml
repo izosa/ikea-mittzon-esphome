@@ -1,0 +1,54 @@
+# IKEA MITTZON - LISTEN ONLY test firmware (sends nothing to the desk).
+# Flash this first. Move the desk with the handset: the log must show
+# frames like "F2 F2 01 03 03 21 07 2F 7E" (height 0x0321 = 801 mm).
+# Wire only GND, 5 V -> HV, box TX (pin 3) -> HV1, LV1 -> rx_pin.
+#
+# Needs secrets: wifi_ssid, wifi_password, api_key, ap_password.
+
+substitutions:
+  device_name: "desk"
+  device_friendly_name: "Desk"
+  board: esp32-s3-devkitc-1
+  rx_pin: GPIO5
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${device_friendly_name}
+
+esp32:
+  board: ${board}
+  framework:
+    type: arduino
+
+logger:
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Config ${device_friendly_name}"
+    password: !secret ap_password
+
+captive_portal:
+
+uart:
+  id: uart_desk
+  rx_pin: ${rx_pin}
+  baud_rate: 9600
+  debug:
+    direction: RX
+    dummy_receiver: true
+    after:
+      delimiter: [0x7E]
+      timeout: 50ms
+    sequence:
+      - lambda: UARTDebug::log_hex(direction, bytes, ' ');
