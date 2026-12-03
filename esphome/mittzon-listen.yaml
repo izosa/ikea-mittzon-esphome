@@ -8,6 +8,7 @@
 substitutions:
   device_name: "desk"
   device_friendly_name: "Desk"
+  # AtomS3 Lite. For the v2 board / ESP32-C3: board: esp32-c3-devkitm-1, rx_pin: GPIO4
   board: esp32-s3-devkitc-1
   rx_pin: GPIO5
 

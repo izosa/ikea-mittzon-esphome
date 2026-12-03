@@ -1,26 +1,25 @@
-"""Generates the MITTZON AtomS3 carrier PCB (KiCad 10) and the JLCPCB files.
+"""MITTZON desk controller board v2: ESP32-C3-WROOM-02 + RJ12 + level shifter (KiCad 10).
 
 Run with KiCad's Python:
   "%LOCALAPPDATA%\\Programs\\KiCad\\10.0\\bin\\python.exe" hardware/make_board.py
 
-The AtomS3 Lite plugs on top (face up). Its bottom headers, seen from above:
-  left column  (4): G39 G38 5V  G      (x = 4.38 mm from the Atom's left edge)
-  right column (5): 3V3 G5 G6 G7 G8    (x = 19.62 mm), the 5-pin row starts one pitch higher
-  G39 / G5 sit on the Atom's centre line, 12 mm from the USB/Grove edge.
-(From the M5Stack AtomS3 Lite dimension drawing; rows 6 x 2.54 = 15.24 mm apart.)
+All JLCPCB-assembled parts use footprints converted from the JLCPCB/EasyEDA library
+(lib/easyeda2kicad.py), so CPL positions and rotations match JLCPCB's own.
 """
 import os
+import sys
+
 import pcbnew
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "mittzon-atoms3-carrier")
-FPLIB = os.path.join(os.path.dirname(os.path.dirname(pcbnew.__file__)), "share", "kicad", "footprints")
-if not os.path.isdir(FPLIB):
-    FPLIB = os.path.join(os.environ["LOCALAPPDATA"], "Programs", "KiCad", "10.0", "share", "kicad", "footprints")
+sys.path.insert(0, os.path.join(HERE, "lib"))
+from gridroute import Router, F, B  # noqa: E402
 
-OX, OY = 100.0, 100.0          # board origin on the sheet
-W, H = 28.0, 37.5              # board size
-AX, AY = 2.0, 12.0             # AtomS3 top-left corner on the board (24 x 24)
+LIB = os.path.join(HERE, "lib", "jlc.pretty")
+OUT = os.path.join(HERE, "mittzon-desk-c3")
+NAME = "mittzon-desk-c3"
+OX, OY = 100.0, 100.0
+W, H = 40.0, 38.0
 mm = pcbnew.FromMM
 
 
@@ -31,122 +30,90 @@ def P(x, y):
 board = pcbnew.BOARD()
 ds = board.GetDesignSettings()
 ds.SetCopperLayerCount(2)
+ds.m_TrackMinWidth = mm(0.15)
+ds.m_MinClearance = mm(0.15)
+ds.m_ViasMinSize = mm(0.6)
+ds.m_MinThroughDrill = mm(0.3)
+ds.m_CopperEdgeClearance = mm(0.3)
+nc = ds.m_NetSettings.GetDefaultNetclass()
+nc.SetClearance(mm(0.15))
+nc.SetTrackWidth(mm(0.2))
+nc.SetViaDiameter(mm(0.6))
+nc.SetViaDrill(mm(0.3))
 
 NETS = {}
-for n in ["GND", "VBOX", "+5V_ATOM", "+3V3", "BOX_TX", "BOX_RX", "ESP_RX", "ESP_TX"]:
-    ni = pcbnew.NETINFO_ITEM(board, n)
-    board.Add(ni)
-    NETS[n] = ni
 
 
-def place(lib, name, ref, value, x, y, rot=0, pads=None, lcsc=None, side_text=False):
-    fp = pcbnew.FootprintLoad(os.path.join(FPLIB, lib + ".pretty"), name)
+def net(name):
+    if name not in NETS:
+        ni = pcbnew.NETINFO_ITEM(board, name)
+        board.Add(ni)
+        NETS[name] = ni
+    return NETS[name]
+
+
+FP_NAMES = {f[:-10].split("_", 1)[0]: f[:-10] for f in os.listdir(LIB)}
+
+
+def place(lcsc, ref, value, x, y, rot, pads, assembled=True):
+    fp = pcbnew.FootprintLoad(LIB, FP_NAMES[lcsc])
     fp.SetReference(ref)
     fp.SetValue(value)
     fp.SetPosition(P(x, y))
     fp.SetOrientationDegrees(rot)
-    if lcsc:
+    if assembled:
         fp.SetField("LCSC", lcsc)
         fp.GetField("LCSC").SetVisible(False)
     for p in fp.Pads():
-        if pads and p.GetNumber() in pads:
-            p.SetNet(NETS[pads[p.GetNumber()]])
-    fp.Reference().SetVisible(side_text)
+        n = pads.get(p.GetNumber())
+        if n:
+            p.SetNet(net(n))
+    fp.Reference().SetVisible(False)
     fp.Value().SetVisible(False)
     board.Add(fp)
     return fp
 
 
-# --- connectors -------------------------------------------------------------
-# Terminal: rotated 180 deg so the wire entry faces the top board edge.
-# Left to right on the board: pin4 GND, pin3 +5V, pin2 TX, pin1 RX (port F pins 2, 4, 3, 5).
-place("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_PT-1,5-4-3.5-H_1x04_P3.50mm_Horizontal",
-      "J1", "Port F", 19.25, 5.5, 180,
-      {"4": "GND", "3": "VBOX", "2": "BOX_TX", "1": "BOX_RX"}, side_text=False)
-place("Connector_PinHeader_2.54mm", "PinHeader_1x05_P2.54mm_Vertical", "J2", "AtomS3 3V3-G8",
-      AX + 19.62, AY + 12 - 2.54, 0, {"1": "+3V3", "2": "ESP_RX", "3": "ESP_TX"}, side_text=False)
-place("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J3", "AtomS3 G39-G",
-      AX + 4.38, AY + 12, 0, {"3": "+5V_ATOM", "4": "GND"}, side_text=False)
-for i, (x, y) in enumerate([(2.6, 2.6), (25.4, 2.6)]):
-    place("MountingHole", "MountingHole_2.2mm_M2", f"H{i + 1}", "M2", x, y, side_text=False)
+# --- placement ----------------------------------------------------------------
+# Module: antenna to the top edge. Pins 1-9 left column (3V3 EN IO4 IO5 IO6 IO7 IO8 IO9 GND),
+# 10-18 right column bottom->top (IO10 RXD TXD IO18 IO19 IO3 IO2 IO1 IO0), 19 = EP (GND).
+place("C2934560", "U1", "ESP32-C3-WROOM-02-N4", 29.5, 13.4, 0,
+      {"1": "+3V3", "2": "EN", "3": "ESP_RX", "4": "ESP_TX", "7": "IO8", "8": "IO9", "9": "GND",
+       "13": "USB_DN", "14": "USB_DP", "16": "IO2", "19": "GND"})
+# RJ12 6P6C, opening on the left board edge. Straight cable: jack pin n = port F pin n.
+place("C3097716", "J1", "RJ12 to port F", 15.65, 30.0, 0,
+      {"2": "GND", "3": "BOX_TX", "4": "VBOX", "5": "BOX_RX"}, assembled=False)
+# USB-C on the bottom edge (first flash only; also safe while the desk is connected).
+place("C2765186", "J2", "USB-C", 30.0, 33.2, 0,
+      {"A1B12": "GND", "B1A12": "GND", "13": "GND", "14": "GND", "A4B9": "VBUS", "B4A9": "VBUS",
+       "A5": "CC1", "B5": "CC2", "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN"})
+# power: box 5 V and USB 5 V each through a Schottky, AMS1117-3.3
+place("C6186", "U2", "AMS1117-3.3", 5.0, 18.0, 0, {"1": "GND", "2": "+3V3", "3": "+5V", "4": "+3V3"})
+place("C15850", "C1", "10uF", 5.0, 12.6, 0, {"1": "+5V", "2": "GND"})
+place("C15850", "C2", "10uF", 12.0, 18.0, 90, {"1": "+3V3", "2": "GND"})
+place("C14663", "C3", "100nF", 15.0, 18.0, 90, {"1": "+3V3", "2": "GND"})
+place("C8598", "D1", "B5819W", 14.0, 21.6, 0, {"2": "VBOX", "1": "+5V"})
+place("C8598", "D2", "B5819W", 21.5, 31.5, 90, {"2": "VBUS", "1": "+5V"})
+# level shifter: BSS138 G=+3V3, S=ESP side, D=box side
+place("C7420339", "Q1", "BSS138", 16.5, 4.5, 0, {"1": "+3V3", "2": "ESP_RX", "3": "BOX_TX"})
+place("C7420339", "Q2", "BSS138", 16.5, 9.5, 0, {"1": "+3V3", "2": "ESP_TX", "3": "BOX_RX"})
+place("C25804", "R2", "10k", 12.5, 4.5, 90, {"1": "ESP_RX", "2": "+3V3"})
+place("C25804", "R4", "10k", 12.5, 9.5, 90, {"1": "ESP_TX", "2": "+3V3"})
+place("C25804", "R3", "10k", 16.5, 13.5, 0, {"1": "VBOX", "2": "BOX_RX"})
+# boot / reset and strapping
+place("C25804", "R5", "10k", 8.5, 4.5, 90, {"1": "+3V3", "2": "EN"})
+place("C15849", "C4", "1uF", 8.5, 8.5, 90, {"1": "EN", "2": "GND"})
+place("C25804", "R6", "10k", 5.0, 4.5, 90, {"1": "+3V3", "2": "IO9"})
+place("C25804", "R7", "10k", 5.0, 8.5, 90, {"1": "+3V3", "2": "IO8"})
+place("C25804", "R8", "10k", 38.3, 24.6, 90, {"1": "+3V3", "2": "IO2"})
+# buttons: only the diagonal pads 1 and 4 are used (always across the switch)
+place("C318884", "SW1", "RESET", 33.0, 24.6, 0, {"1": "EN", "4": "GND"})
+place("C318884", "SW2", "BOOT", 24.5, 24.6, 0, {"1": "IO9", "4": "GND"})
+place("C23186", "R9", "5.1k", 27.0, 28.9, 180, {"1": "CC1", "2": "GND"})
+place("C23186", "R10", "5.1k", 33.5, 28.9, 0, {"1": "CC2", "2": "GND"})
 
-# --- level shifter (2 x BSS138) and power ----------------------------------
-place("Package_TO_SOT_SMD", "SOT-23", "Q1", "BSS138", 15.75, 13.5, 90,
-      {"1": "+3V3", "2": "ESP_RX", "3": "BOX_TX"}, "C7420339")
-place("Package_TO_SOT_SMD", "SOT-23", "Q2", "BSS138", 19.25, 13.5, 90,
-      {"1": "+3V3", "2": "ESP_TX", "3": "BOX_RX"}, "C7420339")
-place("Resistor_SMD", "R_0603_1608Metric", "R1", "10k", 14.6, 10.5, 0, {"1": "VBOX", "2": "BOX_TX"}, "C25804")
-place("Resistor_SMD", "R_0603_1608Metric", "R3", "10k", 18.0, 10.5, 0, {"1": "VBOX", "2": "BOX_RX"}, "C25804")
-place("Resistor_SMD", "R_0603_1608Metric", "R2", "10k", 17.5, 19.5, 0, {"1": "ESP_RX", "2": "+3V3"}, "C25804")
-place("Resistor_SMD", "R_0603_1608Metric", "R4", "10k", 19.25, 17.0, 0, {"1": "+3V3", "2": "ESP_TX"}, "C25804")
-place("Capacitor_SMD", "C_0603_1608Metric", "C1", "100nF", 8.75, 11.8, 270, {"1": "VBOX", "2": "GND"}, "C14663")
-# Schottky: box 5 V -> AtomS3 5V pin. Blocks USB 5 V from feeding the desk box.
-place("Diode_SMD", "D_SOD-123", "D1", "B5819W", 6.38, 17.0, 90, {"1": "+5V_ATOM", "2": "VBOX"}, "C8598")
-
-
-def pad_xy(ref, num):
-    p = board.FindFootprintByReference(ref).FindPadByNumber(num)
-    v = p.GetPosition()
-    return round(pcbnew.ToMM(v.x) - OX, 3), round(pcbnew.ToMM(v.y) - OY, 3)
-
-
-# --- tracks -----------------------------------------------------------------
-def track(net, pts, w=0.3, layer=pcbnew.F_Cu):
-    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
-        t = pcbnew.PCB_TRACK(board)
-        t.SetStart(P(x1, y1))
-        t.SetEnd(P(x2, y2))
-        t.SetWidth(mm(w))
-        t.SetLayer(layer)
-        t.SetNet(NETS[net])
-        board.Add(t)
-
-
-def via(net, x, y):
-    v = pcbnew.PCB_VIA(board)
-    v.SetPosition(P(x, y))
-    v.SetWidth(mm(0.6))
-    v.SetDrill(mm(0.3))
-    v.SetNet(NETS[net])
-    board.Add(v)
-
-
-B = pcbnew.B_Cu
-q1g, q1s, q1d = pad_xy("Q1", "1"), pad_xy("Q1", "2"), pad_xy("Q1", "3")
-q2g, q2s, q2d = pad_xy("Q2", "1"), pad_xy("Q2", "2"), pad_xy("Q2", "3")
-j2 = [pad_xy("J2", str(i)) for i in range(1, 6)]
-j3 = [pad_xy("J3", str(i)) for i in range(1, 5)]
-d1k, d1a = pad_xy("D1", "1"), pad_xy("D1", "2")
-r1 = pad_xy("R1", "1")
-r3 = pad_xy("R3", "1")
-c1 = pad_xy("C1", "2")
-
-# box side
-track("BOX_TX", [(15.75, 5.5), q1d])
-track("BOX_RX", [(19.25, 5.5), q2d])
-track("VBOX", [(12.25, 5.5), (12.25, 10.5), r1], 0.5)
-track("VBOX", [(12.25, 10.5), (d1a[0], 10.5), d1a], 0.5)
-via("GND", 8.75, 13.6)
-track("GND", [c1, (8.75, 13.6)], 0.4)
-via("VBOX", 11.0, 10.5)
-track("VBOX", [(11.0, 10.5), (12.5, 9.0), (r3[0], 9.0)], 0.4, B)
-via("VBOX", r3[0], 9.0)
-track("VBOX", [(r3[0], 9.0), r3], 0.4)
-# 5 V to the AtomS3 around the left header
-track("+5V_ATOM", [d1k, (d1k[0], d1k[1] + 1.2), (4.0, d1k[1] + 2.4), (4.0, j3[2][1]), j3[2]], 0.5)
-# ESP side
-track("ESP_RX", [q1s, (q1s[0], j2[1][1]), j2[1]])
-track("ESP_TX", [q2s, (q2s[0], 18.2)])
-via("ESP_TX", q2s[0], 18.2)
-track("ESP_TX", [(q2s[0], 18.2), (q2s[0], j2[2][1]), j2[2]], 0.3, B)
-track("+3V3", [j2[0], (q2g[0], j2[0][1]), q2g])
-via("+3V3", q2g[0], 16.0)
-via("+3V3", q1g[0], 16.0)
-track("+3V3", [q1g, (q1g[0], 16.0)])
-track("+3V3", [(q1g[0], 16.0), (q2g[0], 16.0)], 0.3, B)
-
-# --- outline, ground pours, silkscreen ---------------------------------------
-def line(layer, x1, y1, x2, y2, w=0.15):
+# --- board outline, antenna keepout ------------------------------------------
+def line(layer, x1, y1, x2, y2, w=0.1):
     s = pcbnew.PCB_SHAPE(board)
     s.SetShape(pcbnew.SHAPE_T_SEGMENT)
     s.SetStart(P(x1, y1))
@@ -156,28 +123,68 @@ def line(layer, x1, y1, x2, y2, w=0.15):
     board.Add(s)
 
 
-def rect(layer, x1, y1, x2, y2, w=0.15):
-    for a, b, c, d in [(x1, y1, x2, y1), (x2, y1, x2, y2), (x2, y2, x1, y2), (x1, y2, x1, y1)]:
-        line(layer, a, b, c, d, w)
+for a, b, c, d in [(0, 0, W, 0), (W, 0, W, H), (W, H, 0, H), (0, H, 0, 0)]:
+    line(pcbnew.Edge_Cuts, a, b, c, d)
 
+ANT = (20.3, 0.0, W, 6.6)            # antenna area of the module + margin to the edge
+ka = pcbnew.ZONE(board)
+ka.SetIsRuleArea(True)
+ka.SetDoNotAllowTracks(True)
+ka.SetDoNotAllowVias(True)
+ka.SetDoNotAllowZoneFills(True)
+ka.SetDoNotAllowPads(False)
+ka.SetDoNotAllowFootprints(False)
+ka.SetLayerSet(pcbnew.LSET.AllCuMask())
+ol = ka.Outline()
+ol.NewOutline()
+for x, y in [(ANT[0], ANT[1]), (ANT[2], ANT[1]), (ANT[2], ANT[3]), (ANT[0], ANT[3])]:
+    ol.Append(mm(OX + x), mm(OY + y))
+board.Add(ka)
 
-def text(s, x, y, size=0.8, layer=pcbnew.F_SilkS, bold=False):
-    t = pcbnew.PCB_TEXT(board)
-    t.SetText(s)
-    t.SetPosition(P(x, y))
-    t.SetLayer(layer)
-    t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
-    t.SetTextThickness(mm(max(0.15, size * (0.2 if bold else 0.15))))
-    board.Add(t)
+# --- routing ---------------------------------------------------------------------
+r = Router(board, (OX, OY), (W, H), grid=0.1, clearance=0.17, edge=0.4,
+           keepouts=[(ANT[0], ANT[1], ANT[2], ANT[3], (F, B)),
+                     (26.0, 31.4, 34.0, H, (F,))])          # under the USB-C shell, top side
+# USB-C data escape by hand: the pins alternate D- D+ D- D+ (B7 A6 A7 B6), so D+ is
+# joined on top behind the pads and both D- pins drop to the bottom through vias.
+ux, uy = 30.0, 33.2 - 2.375          # J2 origin, pad row
+DP, DN = NETS["USB_DP"].GetNetCode(), NETS["USB_DN"].GetNetCode()
+r.add_track(DP, F, [(ux - 0.25, uy), (ux - 0.25, 28.6), (ux + 1.1, 28.6), (ux + 1.1, 29.75),
+                    (ux + 0.75, 30.1), (ux + 0.75, uy)], 0.2)
+r.add_track(DN, F, [(ux + 0.25, uy), (ux + 0.25, 30.1), (ux + 0.4, 29.95), (ux + 0.4, 29.45)], 0.2)
+r.add_via(DN, ux + 0.4, 29.45)
+r.add_track(DN, F, [(ux - 0.75, uy), (ux - 0.75, 27.6)], 0.2)
+r.add_via(DN, ux - 0.75, 27.6)
+# VBUS: both pins drop to vias right behind the row and are joined on the bottom,
+# under the pad row where nothing else runs.
+VB = NETS["VBUS"].GetNetCode()
+for vx in (ux - 2.4, ux + 2.4):
+    r.add_track(VB, F, [(vx, uy), (vx, 29.85)], 0.4)
+    r.add_via(VB, vx, 29.85)
+r.add_track(VB, B, [(ux - 2.4, 29.85), (ux - 1.65, 30.6), (ux + 1.65, 30.6), (ux + 2.4, 29.85)], 0.4)
+# CC1/CC2 run from the pins straight back to the 5.1k resistors, past the VBUS vias
+CC1, CC2 = NETS["CC1"].GetNetCode(), NETS["CC2"].GetNetCode()
+r.add_track(CC1, F, [(ux - 1.25, uy), (ux - 1.25, 29.5), (ux - 1.85, 28.9), (27.75, 28.9)], 0.2)
+r.add_track(CC2, F, [(ux + 1.75, uy), (ux + 1.75, 29.5), (ux + 2.35, 28.9), (32.75, 28.9)], 0.2)
+ORDER = [("USB_DN", 0.2), ("USB_DP", 0.2), ("CC1", 0.2), ("CC2", 0.2), ("VBUS", 0.4),
+         ("BOX_TX", 0.25), ("BOX_RX", 0.25), ("ESP_RX", 0.2), ("ESP_TX", 0.2),
+         ("EN", 0.2), ("IO9", 0.2), ("IO8", 0.2), ("IO2", 0.2),
+         ("VBOX", 0.4), ("+5V", 0.4), ("+3V3", 0.3), ("GND", 0.3)]
+failed = []
+for name, w in ORDER:
+    print("routing", name)
+    if not r.route_net(NETS[name].GetNetCode(), w):
+        failed.append(name)
+r.apply()
+print("failed:", failed or "none")
 
-
-rect(pcbnew.Edge_Cuts, 0, 0, W, H, 0.1)
+# --- ground pours (not in the antenna area) ---------------------------------------
 for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
     z = pcbnew.ZONE(board)
     z.SetLayer(layer)
     z.SetNet(NETS["GND"])
-    z.SetLocalClearance(mm(0.3))
-    z.SetMinThickness(mm(0.25))
+    z.SetLocalClearance(mm(0.25))
+    z.SetMinThickness(mm(0.2))
     z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
     ol = z.Outline()
     ol.NewOutline()
@@ -185,69 +192,80 @@ for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
         ol.Append(mm(OX + x), mm(OY + y))
     board.Add(z)
 
-# AtomS3 outline and orientation
-for cx, cy, dx, dy in [(AX, AY, 1, 1), (AX + 24, AY, -1, 1), (AX, AY + 24, 1, -1), (AX + 24, AY + 24, -1, -1)]:
-    line(pcbnew.F_SilkS, cx, cy, cx + 3 * dx, cy, 0.15)
-    line(pcbnew.F_SilkS, cx, cy, cx, cy + 3 * dy, 0.15)
-text("AtomS3 Lite", 14.0, 33.0, 1.0, bold=True)
-text("face up", 14.0, 34.5, 0.8)
-text("USB-C / Grove edge", 14.0, 36.7, 0.8)
-# terminal legend (the terminal body covers the area behind the pins)
-text("J1 L>R", 24.8, 4.6, 0.8)
-for i, s in enumerate(["GND F2", "5V  F4", "TX  F3", "RX  F5"]):
-    text(s, 24.8, 5.7 + i * 1.1, 0.8)
-text("MITTZON", 3.3, 6.0, 0.8)
-text("v1.0", 3.3, 7.2, 0.8)
-# same labels under each terminal pin on the back
-for x, s in [(8.75, "GND"), (12.25, "5V"), (15.75, "TX"), (19.25, "RX")]:
+
+# --- silkscreen ------------------------------------------------------------------------
+def text(s, x, y, size=0.8, layer=pcbnew.F_SilkS, rot=0):
     t = pcbnew.PCB_TEXT(board)
     t.SetText(s)
-    t.SetPosition(P(x, 8.0))
-    t.SetLayer(pcbnew.B_SilkS)
-    t.SetMirrored(True)
-    t.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+    t.SetPosition(P(x, y))
+    t.SetLayer(layer)
+    t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
     t.SetTextThickness(mm(0.15))
+    t.SetTextAngleDegrees(rot)
+    if layer == pcbnew.B_SilkS:
+        t.SetMirrored(True)
     board.Add(t)
-# header pin names inside the outline
-for (x, y), s in zip(j3, ["G39", "G38", "5V", "G"]):
-    text(s, x + 3.0, y, 0.8)
-for (x, y), s in zip(j2, ["3V3", "G5", "G6", "G7", "G8"]):
-    text(s, x - 3.0, y, 0.8)
 
-# Gerber / drill / placement origin: bottom-left board corner (JLCPCB uses Y up).
+
+text("PORT F", 2.0, 30.0, 0.8, rot=90)
+text("RESET", 33.0, 21.2, 0.8)
+text("BOOT", 24.5, 21.2, 0.8)
+text("MITTZON desk v2", W / 2, 19.0, 0.9, pcbnew.B_SilkS)
+text("github.com/izosa/ikea-mittzon-esphome", W / 2, 20.6, 0.8, pcbnew.B_SilkS)
+
 ds.SetAuxOrigin(P(0, H))
 filler = pcbnew.ZONE_FILLER(board)
 filler.Fill(board.Zones())
+# connector outlines that hang over the board edge: drop the silkscreen parts outside
+for fp in board.GetFootprints():
+    for g in list(fp.GraphicalItems()):
+        if g.GetLayer() != pcbnew.F_SilkS:
+            continue
+        bb = g.GetBoundingBox()
+        if (pcbnew.ToMM(bb.GetLeft()) - OX < 0.2 or pcbnew.ToMM(bb.GetRight()) - OX > W - 0.2 or
+                pcbnew.ToMM(bb.GetTop()) - OY < 0.2 or pcbnew.ToMM(bb.GetBottom()) - OY > H - 0.2):
+            fp.Remove(g)
+
 os.makedirs(OUT, exist_ok=True)
-path = os.path.join(OUT, "mittzon-atoms3-carrier.kicad_pcb")
+path = os.path.join(OUT, NAME + ".kicad_pcb")
 pcbnew.SaveBoard(path, board)
 print("saved", path)
-for ref in ["Q1", "Q2", "D1", "R1", "R2", "R3", "R4", "C1"]:
-    fp = board.FindFootprintByReference(ref)
-    print(ref, [(p.GetNumber(), pad_xy(ref, p.GetNumber()), p.GetNetname()) for p in fp.Pads()])
 
-# JLCPCB's reel orientation differs from KiCad's for SOT-23 (+180). Check the
-# placement preview on the order page anyway, especially the diode band.
-JLC_ROT = {"Q": 180}
+# KiCad keeps the design rules and net classes in the project file, not in the board,
+# so write it explicitly (JLCPCB 2-layer capabilities with some margin).
+import json  # noqa: E402
+with open(os.path.join(OUT, NAME + ".kicad_pro"), "w", encoding="utf-8") as f:
+    json.dump({
+        "board": {"design_settings": {"rules": {
+            "min_clearance": 0.15, "min_track_width": 0.15, "min_via_diameter": 0.6,
+            "min_via_annular_width": 0.13, "min_through_hole_diameter": 0.3,
+            "min_copper_edge_clearance": 0.3, "min_hole_clearance": 0.15, "min_hole_to_hole": 0.25,
+            "min_silk_clearance": 0.0, "min_text_height": 0.8, "min_text_thickness": 0.15}}},
+        "net_settings": {"meta": {"version": 3}, "classes": [{
+            "name": "Default", "clearance": 0.15, "track_width": 0.2,
+            "via_diameter": 0.6, "via_drill": 0.3, "microvia_diameter": 0.3, "microvia_drill": 0.1,
+            "diff_pair_width": 0.2, "diff_pair_gap": 0.25, "diff_pair_via_gap": 0.25,
+            "wire_width": 6, "bus_width": 12, "line_style": 0, "pcb_color": "rgba(0, 0, 0, 0.000)",
+            "schematic_color": "rgba(0, 0, 0, 0.000)", "priority": 2147483647}]},
+        "meta": {"filename": NAME + ".kicad_pro", "version": 3},
+    }, f, indent=2)
 
-# --- JLCPCB BOM and CPL (SMD parts only; THT parts are hand-soldered) --------
+# --- JLCPCB BOM and CPL -----------------------------------------------------------
 bom, cpl = {}, []
 for fp in board.GetFootprints():
-    lcsc = fp.GetFieldText("LCSC") if fp.HasField("LCSC") else ""
-    if not lcsc:
+    if not fp.HasField("LCSC"):
         continue
-    key = (fp.GetValue(), fp.GetFPIDAsString().split(":")[-1], lcsc)
-    bom.setdefault(key, []).append(fp.GetReference())
+    lcsc = fp.GetFieldText("LCSC")
+    bom.setdefault((fp.GetValue(), FP_NAMES[lcsc].split("_", 1)[1], lcsc), []).append(fp.GetReference())
     pos = fp.GetPosition()
     cpl.append((fp.GetReference(), round(pcbnew.ToMM(pos.x) - OX, 3), round(OY + H - pcbnew.ToMM(pos.y), 3),
                 fp.GetOrientationDegrees()))
 with open(os.path.join(OUT, "jlcpcb-bom.csv"), "w", newline="") as f:
     f.write("Comment,Designator,Footprint,LCSC\n")
     for (val, fpn, lcsc), refs in sorted(bom.items()):
-        f.write(f'{val},"{",".join(sorted(refs))}",{fpn},{lcsc}\n')
+        f.write(f'{val},"{",".join(sorted(refs, key=lambda s: (s[0], int(s[1:]) if s[1:].isdigit() else 0)))}",{fpn},{lcsc}\n')
 with open(os.path.join(OUT, "jlcpcb-cpl.csv"), "w", newline="") as f:
     f.write("Designator,Mid X,Mid Y,Layer,Rotation\n")
-    for ref, x, y, r in sorted(cpl):
-        r += JLC_ROT.get(ref[0], 0)
-        f.write(f"{ref},{x}mm,{y}mm,Top,{r % 360:g}\n")
+    for ref, x, y, rr in sorted(cpl):
+        f.write(f"{ref},{x}mm,{y}mm,Top,{rr % 360:g}\n")
 print("bom/cpl written")

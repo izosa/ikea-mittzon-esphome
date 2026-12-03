@@ -21,7 +21,8 @@
 substitutions:
   device_name: "desk"
   device_friendly_name: "Desk"
-  # M5Stack AtomS3 Lite (tested). For an ESP32-C3 Super Mini use
+  # M5Stack AtomS3 Lite (tested). For the MITTZON desk v2 board in hardware/
+  # (ESP32-C3-WROOM-02) or an ESP32-C3 Super Mini use
   # board: esp32-c3-devkitm-1, rx_pin: GPIO4, tx_pin: GPIO5.
   board: esp32-s3-devkitc-1
   rx_pin: GPIO5
