@@ -10,6 +10,7 @@ You get:
 - the four **memory presets** (M1–M4) of the box: recall them, and **save** the current height into them
 - step up / step down / stop
 - a **sitting / standing** sensor, and optional "standing today" / "sitting today" time counters
+- a **status LED** on the AtomS3 Lite: green online, blue command / moving, white saved, orange no Home Assistant, red blinking no Wi-Fi
 - an example [Bubble Card](https://github.com/Clooos/Bubble-Card) pop-up
 - an optional [ready-made board](hardware/) with the ESP32-C3 on it: RJ12 jack for a straight cable to port F, level shifter, USB-C (JLCPCB-ready files, about $30–40 for 2 assembled boards)
 

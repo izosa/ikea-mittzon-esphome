@@ -16,6 +16,13 @@
 # Uses the jiecang_desk_controller component by Rocka84:
 #   https://github.com/Rocka84/esphome_components
 #
+# Status LED (AtomS3 Lite only, RGB LED on GPIO35):
+#   green = online and idle, blue = command or moving (also from the handset),
+#   white = position saved, orange = Wi-Fi but no Home Assistant,
+#   red blinking = no Wi-Fi. A "Status LED" switch turns it off.
+#   The v2 board and the C3 Super Mini have no RGB LED: delete the
+#   "Status LED" section at the end and the led_* globals.
+#
 # Needs secrets: wifi_ssid, wifi_password, api_key, ap_password.
 
 substitutions:
@@ -46,6 +53,22 @@ globals:
   - id: desk_start_h
     type: float
     initial_value: '0'
+  # Status LED: until when to show "command" (blue) / "saved" (white), in millis().
+  - id: led_cmd_until
+    type: uint32_t
+    initial_value: '0'
+  - id: led_save_until
+    type: uint32_t
+    initial_value: '0'
+  - id: led_move_until
+    type: uint32_t
+    initial_value: '0'
+  - id: led_last_h
+    type: float
+    initial_value: 'NAN'
+  - id: led_shown
+    type: int
+    initial_value: '-1'
 
 script:
   # The box ignores the first command after it has been idle for a while
@@ -56,7 +79,9 @@ script:
     parameters:
       h: float
     then:
-      - lambda: "id(my_desk).request_settings();"
+      - lambda: |-
+          id(led_cmd_until) = millis() + 2500;
+          id(my_desk).request_settings();
       - delay: 300ms
       - lambda: |-
           id(desk_start_h) = id(desk_height).state;
@@ -71,7 +96,9 @@ script:
     parameters:
       n: int
     then:
-      - lambda: "id(my_desk).request_settings();"
+      - lambda: |-
+          id(led_cmd_until) = millis() + 2500;
+          id(my_desk).request_settings();
       - delay: 300ms
       - lambda: |-
           id(desk_start_h) = id(desk_height).state;
@@ -86,7 +113,9 @@ script:
     parameters:
       up: bool
     then:
-      - lambda: "id(my_desk).request_settings();"
+      - lambda: |-
+          id(led_cmd_until) = millis() + 2500;
+          id(my_desk).request_settings();
       - delay: 300ms
       - lambda: "if (up) id(my_desk).step_up(); else id(my_desk).step_down();"
   - id: desk_refresh
@@ -213,7 +242,7 @@ cover:
           id: desk_goto
           h: !lambda "float lo = id(desk_min).state; return std::isnan(lo) || lo < 50 ? ${min_cm}f : lo;"
     stop_action:
-      - lambda: "id(my_desk).stop();"
+      - lambda: "id(led_cmd_until) = millis() + 1000; id(my_desk).stop();"
     position_action:
       - script.execute:
           id: desk_goto
@@ -272,28 +301,28 @@ button:
     name: "Save Sit"
     entity_category: config
     on_press:
-      - lambda: "id(my_desk).save_position(1);"
+      - lambda: "id(led_save_until) = millis() + 2000; id(my_desk).save_position(1);"
       - delay: 1s
       - script.execute: desk_refresh
   - platform: template
     name: "Save Stand"
     entity_category: config
     on_press:
-      - lambda: "id(my_desk).save_position(2);"
+      - lambda: "id(led_save_until) = millis() + 2000; id(my_desk).save_position(2);"
       - delay: 1s
       - script.execute: desk_refresh
   - platform: template
     name: "Save Position 3"
     entity_category: config
     on_press:
-      - lambda: "id(my_desk).save_position(3);"
+      - lambda: "id(led_save_until) = millis() + 2000; id(my_desk).save_position(3);"
       - delay: 1s
       - script.execute: desk_refresh
   - platform: template
     name: "Save Position 4"
     entity_category: config
     on_press:
-      - lambda: "id(my_desk).save_position(4);"
+      - lambda: "id(led_save_until) = millis() + 2000; id(my_desk).save_position(4);"
       - delay: 1s
       - script.execute: desk_refresh
   # Read-only query (does not move the desk): height, limits, positions 1-4.
@@ -305,3 +334,64 @@ button:
   - platform: restart
     name: "Restart"
     entity_category: diagnostic
+
+# --- Status LED ------------------------------------------------------------
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    internal: true
+    pin: GPIO35  # AtomS3 Lite
+    num_leds: 1
+    chipset: WS2812
+    rgb_order: GRB
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+switch:
+  - platform: template
+    name: "Status LED"
+    id: led_enabled
+    icon: mdi:led-on
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          // Movement from any source (HA or handset): the height keeps changing.
+          float h = id(desk_height).state;
+          if (!std::isnan(h)) {
+            if (!std::isnan(id(led_last_h)) && std::fabs(h - id(led_last_h)) > 0.05f)
+              id(led_move_until) = now + 1500;
+            id(led_last_h) = h;
+          }
+          auto active = [now](uint32_t until) { return (int32_t) (until - now) > 0; };
+          // 0 off, 1 red, 2 orange, 3 blue, 4 green, 5 white
+          int st;
+          if (!id(led_enabled).state) st = 0;
+          else if (!wifi::global_wifi_component->is_connected()) st = ((now / 500) % 2) ? 1 : 0;
+          else if (!api::global_api_server->is_connected()) st = 2;
+          else if (active(id(led_save_until))) st = 5;
+          else if (active(id(led_cmd_until)) || active(id(led_move_until))) st = 3;
+          else st = 4;
+          if (st == id(led_shown)) return;
+          id(led_shown) = st;
+          if (st == 0) {
+            auto call = id(status_led).turn_off();
+            call.set_transition_length(0);
+            call.perform();
+            return;
+          }
+          //                     off   red   orange blue  green white
+          const float r[]  = {0,    1.0f, 1.0f,  0.0f, 0.0f, 1.0f};
+          const float g[]  = {0,    0.0f, 0.35f, 0.0f, 1.0f, 1.0f};
+          const float b[]  = {0,    0.0f, 0.0f,  1.0f, 0.0f, 1.0f};
+          const float br[] = {0,    0.4f, 0.4f,  0.6f, 0.15f, 0.6f};
+          auto call = id(status_led).turn_on();
+          call.set_rgb(r[st], g[st], b[st]);
+          call.set_brightness(br[st]);
+          call.set_transition_length(0);
+          call.perform();
