@@ -9,8 +9,9 @@ You get:
 - a **slider** (cover entity, 0–100 % of the travel range) and an **exact height** input in cm
 - the four **memory presets** (M1–M4) of the box: recall them, and **save** the current height into them
 - step up / step down / stop
+- a **lock** switch: blocks every move and save from Home Assistant (stop and the handset still work)
 - a **sitting / standing** sensor, and optional "standing today" / "sitting today" time counters
-- a **status LED** on the AtomS3 Lite: green online, blue command / moving, white saved, orange no Home Assistant, red blinking no Wi-Fi
+- a **status LED** on the AtomS3 Lite: green online, blue command / moving, white saved, orange no Home Assistant, red blinking no Wi-Fi, purple locked
 - an example [Bubble Card](https://github.com/Clooos/Bubble-Card) pop-up
 - an optional [ready-made board](hardware/) with the ESP32-C3 on it: RJ12 jack for a straight cable to port F, level shifter, USB-C (JLCPCB-ready files, about $30–40 for 2 assembled boards)
 
