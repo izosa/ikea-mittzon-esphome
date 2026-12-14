@@ -12,6 +12,7 @@ You get:
 - a **lock** switch: blocks every move and save from Home Assistant (stop and the handset still work)
 - a **sitting / standing** sensor, and optional "standing today" / "sitting today" time counters
 - a **status LED** on the AtomS3 Lite: green online, blue command / moving, white saved, orange no Home Assistant, red blinking no Wi-Fi, purple locked
+- a [dashboard card](#dashboard-card): height gauge (drag to move), presets with today's time, stop and lock
 - an example [Bubble Card](https://github.com/Clooos/Bubble-Card) pop-up
 - an optional [ready-made board](hardware/) with the ESP32-C3 on it: RJ12 jack for a straight cable to port F, level shifter, USB-C (JLCPCB-ready files, about $30–40 for 2 assembled boards)
 
@@ -130,6 +131,33 @@ M1 is named **Sit** and M2 **Stand**. Rename them in the YAML if you use the pre
 The Lovelace pop-up is in [homeassistant/desk-popup.yaml](homeassistant/desk-popup.yaml)
 (needs Bubble Card and Mushroom). The time counters are in
 [homeassistant/history-stats.yaml](homeassistant/history-stats.yaml).
+
+## Dashboard card
+
+`card/mittzon-desk-card.js` is a plain JS card with no dependencies.
+
+![card](docs/card.png)
+
+1. Copy it to `/config/www/mittzon-desk-card.js`.
+2. Add the resource `/local/mittzon-desk-card.js` as a JavaScript module (Settings → Dashboards → Resources).
+3. Add the card:
+
+```yaml
+type: custom:mittzon-desk-card
+prefix: desk            # entity IDs <domain>.desk_<name>, as in mittzon-desk.yaml
+presets:                # optional, default Sit (M1) and Stand (M2)
+  - {name: Sit, button: button.desk_sit, height: sensor.desk_sit_height,
+     today: sensor.desk_sitting_today, icon: mdi:chair-rolling, color: green}
+  - {name: Stand, button: button.desk_stand, height: sensor.desk_stand_height,
+     today: sensor.desk_standing_today, icon: mdi:human-handsup, color: orange}
+  - {name: Low, button: button.desk_position_3, height: sensor.desk_position_3_height,
+     icon: mdi:arrow-collapse-down, color: light-blue}
+```
+
+- Drag along the arc (or tap it) to pick a height; on release the desk moves there.
+- The presets show the time in that posture today (`today:`, optional history_stats sensors from `homeassistant/history-stats.yaml`) or else the stored height. Coloured dots on the arc mark them.
+- Stop and the lock are top right; while locked, the arc and presets are disabled.
+- The arc turns blue while the desk is moving.
 
 ## Gotchas
 
